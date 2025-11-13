@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>My 3D Terrain Map</title>
+  <meta name="viewport" content="initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <!-- Mapbox GL JS CSS & JS (CDN) -->
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.17.0-beta.1/mapbox-gl.css" rel="stylesheet" />
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.17.0-beta.1/mapbox-gl.js"></script>
+
+  <style>
+    body { margin: 0; padding: 0; }
+    #map { position: absolute; top: 0; bottom: 0; width: 100%; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <script>
+    // 1. Put your Mapbox access token here:
+    mapboxgl.accessToken = 'pk.eyJ1IjoiZnJvZGVhYWdlZGFsIiwiYSI6ImNrNmhzODFnbjJvdDkza3Brc3FlZGplYjcifQ.9ppB5j92FojgZERafThqwg';
+
+    // 2. Create the map
+    const map = new mapboxgl.Map({
+      container: 'map',
+      style: 'mapbox://styles/mapbox/standard-satellite', // satellite with terrain
+      center: [7.0, 60.5], // roughly in Norway
+      zoom: 10,
+      pitch: 75, // tilt the camera
+      bearing: 30 // rotate the view
+    });
+
+    // 3. Add 3D terrain once the style has loaded
+    map.on('style.load', () => {
+      map.addSource('mapbox-dem', {
+        'type': 'raster-dem',
+        'url': 'mapbox://mapbox.mapbox-terrain-dem-v1',
+        'tileSize': 512,
+        'maxzoom': 14
+      });
+
+      map.setTerrain({
+        'source': 'mapbox-dem',
+        'exaggeration': 1.5 // make the mountains pop a bit
+      });
+    });
+  </script>
+</body>
+</html>
