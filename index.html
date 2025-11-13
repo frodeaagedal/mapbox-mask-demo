@@ -2,47 +2,174 @@
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>My 3D Terrain Map</title>
+  <title>Terrain Mask Demo</title>
   <meta name="viewport" content="initial-scale=1,maximum-scale=1,user-scalable=no" />
-  <!-- Mapbox GL JS CSS & JS (CDN) -->
-  <link href="https://api.mapbox.com/mapbox-gl-js/v3.17.0-beta.1/mapbox-gl.css" rel="stylesheet" />
-  <script src="https://api.mapbox.com/mapbox-gl-js/v3.17.0-beta.1/mapbox-gl.js"></script>
+
+  <!-- Mapbox GL JS CSS & JS -->
+  <link
+    href="https://api.mapbox.com/mapbox-gl-js/v3.0.0/mapbox-gl.css"
+    rel="stylesheet"
+  />
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.0.0/mapbox-gl.js"></script>
+
+  <!-- Turf.js for polygon difference (mask outside area) -->
+  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
 
   <style>
-    body { margin: 0; padding: 0; }
-    #map { position: absolute; top: 0; bottom: 0; width: 100%; }
+    body {
+      margin: 0;
+      padding: 0;
+    }
+    #map {
+      position: absolute;
+      inset: 0;
+    }
+    .mapboxgl-ctrl-bottom-left {
+      margin-bottom: 8px;
+      margin-left: 8px;
+    }
+    .label {
+      background: rgba(0, 0, 0, 0.65);
+      color: white;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+        sans-serif;
+      font-size: 12px;
+    }
   </style>
 </head>
 <body>
   <div id="map"></div>
 
   <script>
-    // 1. Put your Mapbox access token here:
-    mapboxgl.accessToken = 'pk.eyJ1IjoiZnJvZGVhYWdlZGFsIiwiYSI6ImNrNmhzODFnbjJvdDkza3Brc3FlZGplYjcifQ.9ppB5j92FojgZERafThqwg';
+    // Your Mapbox access token
+    mapboxgl.accessToken =
+      "pk.eyJ1IjoiZnJvZGVhYWdlZGFsIiwiYSI6ImNrNmhzODFnbjJvdDkza3Brc3FlZGplYjcifQ.9ppB5j92FojgZERafThqwg";
 
-    // 2. Create the map
+    // Create the map
     const map = new mapboxgl.Map({
-      container: 'map',
-      style: 'mapbox://styles/mapbox/standard-satellite', // satellite with terrain
-      center: [7.0, 60.5], // roughly in Norway
-      zoom: 10,
-      pitch: 75, // tilt the camera
-      bearing: 30 // rotate the view
+      container: "map",
+      style: "mapbox://styles/mapbox/satellite-streets-v12",
+      center: [7.0, 60.5], // Adjust if you want a different area
+      zoom: 11,
+      pitch: 70,
+      bearing: 20
     });
 
-    // 3. Add 3D terrain once the style has loaded
-    map.on('style.load', () => {
-      map.addSource('mapbox-dem', {
-        'type': 'raster-dem',
-        'url': 'mapbox://mapbox.mapbox-terrain-dem-v1',
-        'tileSize': 512,
-        'maxzoom': 14
+    map.addControl(new mapboxgl.NavigationControl(), "top-right");
+
+    map.on("load", () => {
+      // --- 1) Add terrain data ---
+      map.addSource("mapbox-dem", {
+        type: "raster-dem",
+        url: "mapbox://mapbox.mapbox-terrain-dem-v1",
+        tileSize: 512,
+        maxzoom: 14
       });
 
       map.setTerrain({
-        'source': 'mapbox-dem',
-        'exaggeration': 1.5 // make the mountains pop a bit
+        source: "mapbox-dem",
+        exaggeration: 1.5
       });
+
+      // --- 2) Define the focus polygon (the area you want to HIGHLIGHT) ---
+      // This is just a simple square as an example.
+      // You can change these coordinates to whatever area you want.
+      const focusPolygon = {
+        type: "Feature",
+        properties: {},
+        geometry: {
+          type: "Polygon",
+          coordinates: [
+            [
+              [7.0, 60.50],
+              [7.10, 60.50],
+              [7.10, 60.58],
+              [7.0, 60.58],
+              [7.0, 60.50]
+            ]
+          ]
+        }
+      };
+
+      // --- 3) World polygon (big rectangle covering the map) ---
+      const worldPolygon = {
+        type: "Feature",
+        properties: {},
+        geometry: {
+          type: "Polygon",
+          coordinates: [
+            [
+              [-180, -85],
+              [180, -85],
+              [180, 85],
+              [-180, 85],
+              [-180, -85]
+            ]
+          ]
+        }
+      };
+
+      // --- 4) Compute "outside" region using Turf.js ---
+      // maskOutside = world minus the focus polygon
+      const maskOutside = turf.difference(worldPolygon, focusPolygon);
+
+      // --- 5) Add the focus area source & layer (just an outline) ---
+      map.addSource("focus-area", {
+        type: "geojson",
+        data: focusPolygon
+      });
+
+      map.addLayer({
+        id: "focus-area-outline",
+        type: "line",
+        source: "focus-area",
+        paint: {
+          "line-color": "#00ffff",
+          "line-width": 3
+        }
+      });
+
+      // --- 6) Add the "outside" mask source & layer (dark overlay) ---
+      map.addSource("mask-outside", {
+        type: "geojson",
+        data: maskOutside
+      });
+
+      map.addLayer({
+        id: "mask-outside-fill",
+        type: "fill",
+        source: "mask-outside",
+        paint: {
+          "fill-color": "rgba(0, 0, 0, 0.65)", // darkness of outside area
+          "fill-opacity": 0.65
+        }
+      });
+
+      // --- 7) Optional: label in the corner ---
+      const label = document.createElement("div");
+      label.className = "label";
+      label.textContent = "Inside square = focus area. Outside = masked.";
+      new mapboxgl.Control({}).onAdd = function () {
+        const container = document.createElement("div");
+        container.appendChild(label);
+        return container;
+      };
+
+      // Quick hack: simple custom control bottom-left
+      map.addControl(
+        {
+          onAdd: function () {
+            const container = document.createElement("div");
+            container.style.margin = "8px";
+            container.appendChild(label);
+            return container;
+          },
+          onRemove: function () {}
+        },
+        "bottom-left"
+      );
     });
   </script>
 </body>
